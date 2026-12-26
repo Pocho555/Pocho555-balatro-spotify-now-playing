@@ -8,13 +8,14 @@ A Balatro-style Spotify button for the game. It shows the current song and lets 
 - Panel pops up for a few seconds when a new song starts
 - Config menu inside the game (Mods -> Spotify Now Playing -> Config)
 
-**Windows only.** Requires the Spotify desktop app.
+**Windows and Linux** (Steam/Proton). Requires the Spotify desktop app.
 
 ## Requirements
 
 - Balatro (Steam)
 - [Lovely](https://github.com/ethangreen-dev/lovely-injector)
 - [Steamodded](https://github.com/Steamodded/smods)
+- Linux only: Python 3 (already part of the Steam runtime that Proton uses)
 
 ## Installation
 
@@ -25,9 +26,12 @@ A Balatro-style Spotify button for the game. It shows the current song and lets 
 ```
 %AppData%\Balatro\Mods\SpotifyBalatro\main.lua
 %AppData%\Balatro\Mods\SpotifyBalatro\helper.ps1
+%AppData%\Balatro\Mods\SpotifyBalatro\helper.py
 %AppData%\Balatro\Mods\SpotifyBalatro\config.lua
 %AppData%\Balatro\Mods\SpotifyBalatro\SpotifyBalatro.json
 ```
+
+   On Linux the `Mods` folder is inside the Proton prefix: `~/.local/share/Steam/steamapps/compatdata/2379780/pfx/drive_c/users/steamuser/AppData/Roaming/Balatro/Mods`
 
 4. Start Spotify, play something, start Balatro.
 
@@ -68,6 +72,12 @@ On start the mod launches a hidden PowerShell script (`helper.ps1`). The script 
 - Only the Spotify session is read and controlled, other media players are ignored
 
 The script is started with `-ExecutionPolicy Bypass` so it can run without changing your system settings. Read `helper.ps1` if you want to check it, it is short.
+
+### Linux
+
+On Linux the mod starts `helper.py` instead, which does the same job over MPRIS (the D-Bus interface behind the media controls of your desktop). It works when Balatro runs in Proton or Wine and needs nothing besides Python 3.
+
+If the panel says "Spotify offline" while Spotify is playing, the game cannot reach Spotify on the session bus. This can happen when Steam itself is sandboxed, for example as a Flatpak.
 
 ## Notes
 
