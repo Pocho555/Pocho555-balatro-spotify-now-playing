@@ -53,22 +53,55 @@ local started_at = love.timer.getTime()
 local function launch_helper()
     pcall(fs.remove, STATE_FILE)
     pcall(fs.remove, CMD_FILE)
+
+    if ffi.os == "Linux" then
+        local function quote(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
+        pcall(ffi.cdef, "int getpid(void);")
+        local ok, err = pcall(function()
+            os.execute(string.format("python3 -I %s --pid %d --dir %s >/dev/null 2>&1 &",
+                quote(ABS .. "/helper.py"), ffi.C.getpid(), quote(ABS)))
+        end)
+        if not ok then log("Helper konnte nicht gestartet werden: " .. tostring(err)) end
+        return
+    end
+
     pcall(ffi.cdef, "unsigned long GetCurrentProcessId(void);")
     pcall(ffi.cdef, "int MultiByteToWideChar(unsigned int cp, unsigned long flags, const char* s, int len, wchar_t* out, int outlen);")
     pcall(ffi.cdef, "void* ShellExecuteW(void* hwnd, const wchar_t* op, const wchar_t* file, const wchar_t* params, const wchar_t* dir, int show);")
+    pcall(ffi.cdef, "unsigned long GetModuleFileNameW(void* module, wchar_t* out, unsigned long outlen);")
+    pcall(ffi.cdef, "char* wine_get_unix_file_name(const wchar_t* path);")
     local function wide(s)
         local n = ffi.C.MultiByteToWideChar(65001, 0, s, -1, nil, 0)
         local buf = ffi.new("wchar_t[?]", n)
         ffi.C.MultiByteToWideChar(65001, 0, s, -1, buf, n)
         return buf
     end
+    -- Only Wine/Proton exports this function, on real Windows the lookup fails
+    local function unix_path(wpath)
+        local ok, path = pcall(function() return ffi.string(ffi.C.wine_get_unix_file_name(wpath)) end)
+        return ok and path or nil
+    end
     local ok, err = pcall(function()
         local shell = ffi.load("shell32")
-        local pid = ffi.C.GetCurrentProcessId()
-        local params = string.format(
-            '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s/helper.ps1" -GamePid %d -Dir "%s"',
-            ABS, tonumber(pid), ABS)
-        shell.ShellExecuteW(nil, wide("open"), wide("powershell.exe"), wide(params), nil, 0)
+        local file, params
+        local dir = unix_path(wide(ABS))
+        if dir then
+            local exe = "Balatro.exe"
+            pcall(function()
+                local buf = ffi.new("wchar_t[?]", 1024)
+                ffi.C.GetModuleFileNameW(nil, buf, 1024)
+                exe = unix_path(buf):match("[^/]+$") or exe
+            end)
+            file = "start.exe"
+            params = string.format('/unix /usr/bin/env python3 -I "%s/helper.py" --exe "%s" --dir "%s"',
+                dir, exe, dir)
+        else
+            file = "powershell.exe"
+            params = string.format(
+                '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s/helper.ps1" -GamePid %d -Dir "%s"',
+                ABS, tonumber(ffi.C.GetCurrentProcessId()), ABS)
+        end
+        shell.ShellExecuteW(nil, wide("open"), wide(file), wide(params), nil, 0)
     end)
     if not ok then log("Helper konnte nicht gestartet werden: " .. tostring(err)) end
 end
